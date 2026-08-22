@@ -63,12 +63,20 @@ def split_loss(
     return estimate_validation_loss(model, dataset, train_config, device)
 
 
+def bits_per_byte(loss: float, text: str, tokenizer: BPETokenizer) -> float:
+    token_count = len(tokenizer.encode(text))
+    byte_count = len(text.encode("utf-8"))
+    if token_count == 0 or byte_count == 0:
+        return float("nan")
+    return loss * token_count / byte_count / math.log(2.0)
+
+
 def generation_flags(text: str) -> dict[str, int | bool]:
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     trigrams = [tuple(text.split()[index : index + 3]) for index in range(max(0, len(text.split()) - 2))]
     repeated_trigrams = len(trigrams) - len(set(trigrams))
     duplicate_lines = len(lines) - len(set(lines))
-    speaker_labels = re.findall(r"(?m)^[A-Z][A-Z '’.-]{1,}:$", text)
+    speaker_labels = re.findall(r"(?m)^[A-Z][A-Z '??-]{1,}:$", text)
     unique_speaker_labels = list(dict.fromkeys(speaker_labels))
     return {
         "sentence_terminated": bool(re.search(r"[.!?][\"')\]}]*$", text.rstrip())),
@@ -154,9 +162,20 @@ def main() -> None:
     metrics["expanded_validation_ppl"] = math.exp(metrics["expanded_validation_loss"])
     metrics["expanded_test_ppl"] = math.exp(metrics["expanded_test_loss"])
     metrics["old_validation_ppl"] = math.exp(metrics["old_validation_loss"])
+    metrics["expanded_validation_bpb"] = bits_per_byte(
+        metrics["expanded_validation_loss"], expanded["validation"], tokenizer
+    )
+    metrics["expanded_test_bpb"] = bits_per_byte(
+        metrics["expanded_test_loss"], expanded["test"], tokenizer
+    )
     if "development_validation_loss" in metrics:
         metrics["development_validation_ppl"] = math.exp(
             metrics["development_validation_loss"]
+        )
+        metrics["development_validation_bpb"] = bits_per_byte(
+            metrics["development_validation_loss"],
+            expanded["development_validation"],
+            tokenizer,
         )
     generations: dict[str, dict[str, object]] = {}
     if not args.skip_generation:
